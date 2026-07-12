@@ -1,0 +1,9 @@
+{application, errm_env, [
+  {description, "Errm... ENV! - a .env file parser in Erlang/OTP 28"},
+  {vsn, "0.1.0"},
+  {registered, []},
+  {applications, [kernel, stdlib]},
+  {env, []},
+  {licenses, ["BSD-3"]},
+  {links, [{"Codeberg", "https://codeberg.org/h4rl/errm-ENV"}]}
+]}.
