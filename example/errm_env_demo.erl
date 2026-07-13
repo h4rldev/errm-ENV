@@ -95,16 +95,12 @@ load_demo() ->
 
     io:format("~nNow as you see, it's set to ~p, intended is: ~p~n~n", [Value3, "bye"]).
 
-%% -------------------------------------------------------------------
-%% errm_env:get demo – fluid step‑by‑step like the load_demo
-%% -------------------------------------------------------------------
 get_demo() ->
     io:format("=== errm_env:get functions ===~n~n"),
     io:format("errm_env:get/1 looks for a key in the default .env files in the current directory~n"),
     io:format("errm_env:get/2 looks for a key in a specific file~n"),
     io:format("errm_env:get_files/2 looks for a key in a list of files, in order~n~n"),
 
-    %% Create .env for get/1
     io:format("First, let's make sure we have a .env file with some values:~n~n"),
     io:format(".env~n"),
     io:format("---~n"),
@@ -150,9 +146,6 @@ get_demo() ->
     io:format("If a key is not found in any file, {error, not_found} is returned.~n~n"),
     ok.
 
-%% -------------------------------------------------------------------
-%% Cleanup – remove all temporary files created during the demo
-%% -------------------------------------------------------------------
 cleanup() ->
     Files = [".env", ".env2", ".env3", "specific.env", "first.env", "second.env"],
     [file:delete(F) || F <- Files, filelib:is_regular(F)],
