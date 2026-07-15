@@ -3,18 +3,17 @@
 
 -define(ENV_VARS, ["FOO", "BAZ", "SECRET", "EXISTING", "NEWVAR",
                    "GREETING", "PATH", "QUOTED", "SINGLE", "UNQUOTED",
-                   "REAL", "EXAMPLE", "SAMPLE"]).
-
+                   "REAL", "EXAMPLE", "SAMPLE", "JWT_SECRET"]).
 
 cleanup(TestDir) ->
   _ = file:del_dir_r(TestDir),
   [os:unsetenv(Var) || Var <- ?ENV_VARS],
   ok.
 
-
 write_file(Dir, Name, Content) ->
   Full = filename:join(Dir, Name),
   file:write_file(Full, Content).
+
 
 load_all_test(TestDir) ->
   write_file(TestDir, ".env", "FOO=bar\nBAZ=qux\n"),
@@ -48,18 +47,16 @@ get_files_test(TestDir) ->
   write_file(TestDir, ".env.local", "FOO=local\n"),
   write_file(TestDir, ".env.production", "FOO=prod\n"),
   ok = errm_env:load(TestDir),
-  Prod = case unicode:characters_to_list(filename:join(TestDir, ".env.production")) of
-           L when is_list(L) -> L
-         end,
-  Local = case unicode:characters_to_list(filename:join(TestDir, ".env.local")) of
-            L1 when is_list(L1) -> L1
-          end,
-  Env   = case unicode:characters_to_list(filename:join(TestDir, ".env")) of
-            L2 when is_list(L2) -> L2
-          end,
+  Prod = filename:join(TestDir, ".env.production"),
+  Local = filename:join(TestDir, ".env.local"),
+  Env   = filename:join(TestDir, ".env"),
+  Env0 = case Env of
+    Env1 when is_list(Env1) -> Env1
+  end,
+
   {ok, "prod"} = errm_env:get_files("FOO", [Prod, Local, Env]),
   {ok, "local"} = errm_env:get_files("FOO", [Local, Env]),
-  {ok, "bar"} = errm_env:get("FOO", Env),
+  {ok, "bar"} = errm_env:get("FOO", Env0),
   ok.
 
 override_test(TestDir) ->
@@ -93,10 +90,12 @@ missing_file_test(TestDir) ->
   {ok, []} = file:list_dir(TestDir),
   {error, no_env_files} = errm_env:load(TestDir),
   {error, enoent} = errm_env:load("/nonexistent"),
-  Missing = case unicode:characters_to_list(filename:join(TestDir, ".env.missing")) of
-              L3 when is_list(L3) -> L3
-            end,
-  {error, not_found} = errm_env:get("FOO", Missing),
+  Missing = filename:join(TestDir, ".env.missing"),
+  Missing0 = case Missing of
+    Missing1 when is_list(Missing1) -> Missing1
+  end,
+
+  {error, not_found} = errm_env:get("FOO", Missing0),
   ok.
 
 skip_examples_test(TestDir) ->
@@ -109,6 +108,69 @@ skip_examples_test(TestDir) ->
   ?assertEqual(false, os:getenv("SAMPLE")),
   ok.
 
+get_relative_path_test(TestDir) ->
+  write_file(TestDir, ".env", "JWT_SECRET=abc123\nCOOKIE_SECRET=xyz\n"),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {ok, "abc123"} = errm_env:get("JWT_SECRET", "./.env"),
+  {ok, "xyz"} = errm_env:get("COOKIE_SECRET", "./.env"),
+  {error, not_found} = errm_env:get("NONEXISTENT", "./.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
+get_relative_no_dot_test(TestDir) ->
+  write_file(TestDir, "errm.env", "FOO=bar\n"),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {ok, "bar"} = errm_env:get("FOO", "errm.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
+get_absolute_path_test(TestDir) ->
+  Abs = filename:join(TestDir, ".env"),
+  Abs0 = case Abs of
+    Abs1 when is_list(Abs1) -> Abs1
+  end,
+
+  write_file(TestDir, ".env", "SECRET=shh\n"),
+  {ok, "shh"} = errm_env:get("SECRET", Abs0),
+  ok.
+
+duplicate_keys_test(TestDir) ->
+  write_file(TestDir, ".env", "FOO=first\nFOO=second\n"),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {ok, "first"} = errm_env:get("FOO", "./.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
+spaces_test(TestDir) ->
+  write_file(TestDir, ".env", "KEY = value with spaces\n"),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {ok, "value with spaces"} = errm_env:get("KEY", "./.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
+bom_test(TestDir) ->
+  BOM = <<239,187,191>>,  %% UTF-8 BOM
+  Content = <<"FOO=bar\n">>,
+  file:write_file(filename:join(TestDir, ".env"), <<BOM/binary, Content/binary>>),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {error, not_found} = errm_env:get("FOO", "./.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
+crlf_test(TestDir) ->
+  write_file(TestDir, ".env", "FOO=bar\r\nBAZ=qux\r\n"),
+  {ok, CurrentDir} = file:get_cwd(),
+  ok = file:set_cwd(TestDir),
+  {ok, "bar"} = errm_env:get("FOO", "./.env"),
+  {ok, "qux"} = errm_env:get("BAZ", "./.env"),
+  ok = file:set_cwd(CurrentDir),
+  ok.
+
 
 env_test_() ->
   TestFuns = [fun load_all_test/1,
@@ -119,7 +181,15 @@ env_test_() ->
               fun expansion_test/1,
               fun quotes_test/1,
               fun missing_file_test/1,
-              fun skip_examples_test/1],
+              fun skip_examples_test/1,
+              %% New tests:
+              fun get_relative_path_test/1,
+              fun get_relative_no_dot_test/1,
+              fun get_absolute_path_test/1,
+              fun duplicate_keys_test/1,
+              fun spaces_test/1,
+              fun bom_test/1,
+              fun crlf_test/1],
   [ {setup,
      fun() ->
          {ok, Cwd} = file:get_cwd(),

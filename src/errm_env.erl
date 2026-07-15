@@ -9,10 +9,10 @@
 -spec load() -> ok | {error, term()}.
 load() -> load(".").
 
--spec load(Dir :: string()) -> ok | {error, term()}.
+-spec load(Dir :: string() | binary()) -> ok | {error, term()}.
 load(Dir) -> load(Dir, #{}).
 
--spec load(Dir :: string(), Options :: load_option()) -> ok | {error, term()}.
+-spec load(Dir :: string() | binary(), Options :: load_option()) -> ok | {error, term()}.
 load(Dir, Options) ->
   case file:list_dir(Dir) of
     {ok, Files} ->
@@ -102,7 +102,7 @@ parse_pair(Line) ->
     _ -> false
   end.
 
--spec get(Key :: string()) -> {ok, Val :: string()} | {error, term()}.
+-spec get(Key :: string() | binary()) -> {ok, Val :: string()} | {error, term()}.
 get(Key) -> 
   get_files(Key, default_files()).
 
@@ -110,7 +110,7 @@ get(Key) ->
                                                                          term()}.
 get(Key, File) when is_list(File) -> get_files(Key, [File]).
 
--spec get_files(Key :: string(), Files :: [string()]) -> {ok, Val :: string()} |
+-spec get_files(Key :: string() | binary(), Files :: [string() | binary()]) -> {ok, Val :: string()} |
                                                          {error, term()}.
 get_files(Key, Files) -> get_from_files(Key, Files).
 
