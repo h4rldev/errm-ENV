@@ -103,7 +103,7 @@ parse_pair(Line) ->
   end.
 
 -spec get(Key :: string() | binary()) -> {ok, Val :: string()} | {error, term()}.
-get(Key) -> 
+get(Key) ->
   get_files(Key, default_files()).
 
 -spec get(Key :: string(), File :: string()) -> {ok, Val :: string()} | {error,
